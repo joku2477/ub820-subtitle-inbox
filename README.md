@@ -17,6 +17,10 @@ phone / PC ──SSH──▶ player (UB820 Helper's SSH) ──ufsput──▶ 
 
 > **Tested on:** DP-UB824 (EU variant of the UB820), firmware **1.85**.
 
+![The Home Assistant add-on on a phone: pick the movie, pick a release, sent to the stick](docs/screenshots.png)
+
+*The Home Assistant add-on on a phone: search and pick the movie, pick a release, and it is on the stick.*
+
 ## ⚠️ Read this first
 
 - **Use at your own risk.** `ufsput` writes to the stick through the firmware's own `libufs`, the same

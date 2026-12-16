@@ -1,5 +1,5 @@
 name: UB820 Subtitle Inbox
-version: "0.2.0"
+version: "0.2.1"
 slug: ub820_subtitles
 description: Search OpenSubtitles and put subtitles on the USB stick in a Panasonic UB820/UB824 running UB820 Helper, over the network.
 url: https://github.com/joku2477/ub820-subtitle-inbox
