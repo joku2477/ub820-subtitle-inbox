@@ -1,0 +1,109 @@
+# UB820 Subtitle Inbox
+
+Put external subtitles on the USB stick in your **Panasonic DP-UB820 / DP-UB824** without walking
+the stick to your PC: from a **Home Assistant** page on your phone (with OpenSubtitles search), or
+by dragging an `.srt` onto a script on Windows.
+
+This is an add-on to **[UB820 Helper / ub820-external-subtitles](https://github.com/troleqmaster816/ub820-external-subtitles)**
+by troleqmaster816, which does all the real work on the player (external subtitles, menus, SSH).
+This project only adds a network "inbox": the folder `ub820/` on the stick.
+Background: [issue #25](https://github.com/troleqmaster816/ub820-external-subtitles/issues/25).
+
+```
+phone / PC ──SSH──▶ player (UB820 Helper's SSH) ──ufsput──▶ USB stick: ub820/<movie>.srt
+                                                              │
+                     TV: OPTIONS > External Subtitles > ub820 ◀┘
+```
+
+> **Tested on:** DP-UB824 (EU variant of the UB820), firmware **1.85**.
+
+## ⚠️ Read this first
+
+- **Use at your own risk.** `ufsput` writes to the stick through the firmware's own `libufs`, the same
+  library UB820 Helper uses, but it does **not** do Helper's full raw-volume identity checks. It relies on
+  Helper's store lock and a read-back compare. Worst realistic case: a corrupted stick you have to
+  reformat. Nothing is written to the player itself.
+- **SSH gives root access** to the player and the player has no firewall. Use key authentication only,
+  and preferably allow port 2222 only from your Home Assistant host and PC (router firewall rule).
+- Not affiliated with Panasonic, OpenSubtitles or the UB820 Helper author.
+
+## Requirements
+
+- UB820 Helper installed on the stick and working (external subtitles show up).
+- Helper's SSH module enabled with key auth: in `sub/modules.cfg`, section `[ssh]`:
+  `enabled=1`, `autostart=1`, `auth=key`, and your public key(s) in `sub/authorized_keys`
+  (the Windows `setup-stick.bat` does all of this for you).
+- A fixed IP address for the player (DHCP reservation in your router).
+- After every full power-off of the player, start `LOADER.MKV` again (Helper lives in RAM).
+
+## Option 1: Home Assistant add-on (search on your phone)
+
+1. Home Assistant: **Settings > Add-ons > Add-on Store > ⋮ > Repositories**, add
+   `https://github.com/joku2477/ub820-subtitle-inbox`, then install **UB820 Subtitle Inbox**.
+2. Configuration: your [opensubtitles.com](https://www.opensubtitles.com) username, password and
+   **API key** (profile > *API consumers*), the player's IP, and languages in order of preference
+   (e.g. `nl,en`). Start it and enable **Show in sidebar**.
+3. Open the page. At the bottom (*SSH key of this add-on*) is the add-on's public key: add that line
+   to `sub/authorized_keys` on the stick once (on Windows: paste it into `windows/addon-key.txt` and
+   run `setup-stick.bat` with the stick in your PC).
+4. Search a title (add the year if needed, e.g. `dune part two 2024`, or paste an IMDb link), pick the
+   movie, then tap **To stick** on a release. Releases with **BluRay** in the name usually match
+   discs best.
+5. On the TV: **OPTIONS > External Subtitles > `ub820`** > your file. Use Helper's sync setting if the
+   timing is slightly off; it is remembered per disc.
+
+The folder list shows at most 64 files: remove old ones with **Delete** on the page.
+
+## Option 2: Windows drag & drop
+
+1. Copy the `windows` folder somewhere permanent, and copy `ub820_subtitles/app/ufsput` into it.
+2. With the stick in your PC, run **`setup-stick.bat`**. It creates a dedicated SSH key
+   (`%USERPROFILE%\.ssh렠_ed25519`), writes `sub/authorized_keys`, enables SSH in
+   `sub/modules.cfg` (backup kept as `modules.cfg.bak`), creates `ub820\` and adds
+   *Send to > UB820 player* to the right-click menu.
+3. Stick back in the player, power-cycle it, start `LOADER.MKV`.
+4. Drag an `.srt` onto **`send-to-player.bat`** (asks for the player IP once). Try `test-subtitle.srt` first.
+
+## How it works
+
+`ufsput` is a ~5 KB ARM binary that imports only `libufs` (raw syscalls otherwise, so it does not
+depend on the player's libc version):
+
+```
+ufsput <file in RAM> <name.srt|.sup|.txt>   # copy to /mnt/usb/ub820/<name>
+ufsput -d <name.srt|.sup|.txt>              # delete /mnt/usb/ub820/<name>
+```
+
+It takes `/tmp/.ub820/store/usb_owner.lock` exclusively (waits up to 10 s), writes `<name>.new`,
+reads it back and compares, removes an older copy and renames the new file into place. It only writes
+inside `ub820/`, a destination Helper's own `ub_ufs_owned()` already allows. Files up to 1 MB.
+
+The stick is not mounted in Linux on this player; `libufs.so` lives in `/usr2/dtvrec/lib`, so it runs as
+`LD_LIBRARY_PATH=/usr2/dtvrec/lib /tmp/ufsput …`. Both front-ends upload `ufsput` and the subtitle over
+SSH to `/tmp` (RAM) and run it there.
+
+Exit codes: 0 ok, 2 usage, 3 source, 4 lock busy/missing (is Helper running?), 5 UFS_Init,
+6 write/delete, 7 read-back differs, 8 rename.
+
+## Building ufsput
+
+```sh
+sudo apt install gcc-arm-linux-gnueabihf qemu-user
+cd ufsput && make && make test
+```
+
+`make test` runs it under `qemu-arm` against a fake `libufs` (write, overwrite, reject bad names,
+lock busy, delete). The prebuilt binary is in `ub820_subtitles/app/ufsput`.
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `ufsput/` | C source, Makefile, emulated tests |
+| `ub820_subtitles/` | Home Assistant add-on (Python, served via ingress) |
+| `windows/` | Setup and drag-and-drop scripts (PowerShell, built-in OpenSSH) |
+| `repository.yaml` | Makes this repo a Home Assistant add-on repository |
+
+## License
+
+MIT, see [LICENSE](LICENSE). UB820 Helper itself is MIT licensed by troleqmaster816.

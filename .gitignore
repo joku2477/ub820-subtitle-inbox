@@ -1,0 +1,7 @@
+ufsput/build/
+ufsput/ufsput
+windows/ufsput
+windows/player-ip.txt
+windows/addon-key.txt
+__pycache__/
+*.pyc

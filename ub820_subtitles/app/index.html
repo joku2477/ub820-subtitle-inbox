@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subtitles</title>
+<style>
+  :root { --bg:#111418; --card:#1b2027; --line:#2a313b; --text:#e8ecf1; --dim:#93a0b0; --accent:#4da3ff; --ok:#3ccf91; --err:#ff6b6b; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f4f6f9; --card:#fff; --line:#dde3ea; --text:#17202b; --dim:#5d6b7c; --accent:#1a73e8; --ok:#138a5b; --err:#c62828; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 4px 0 12px; }
+  .status { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--dim); margin-bottom:12px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--dim); flex:none; }
+  .dot.on { background:var(--ok); } .dot.off { background:var(--err); }
+  form { display:flex; gap:8px; margin-bottom: 12px; }
+  input[type=search] { flex:1; min-width:0; padding:12px 14px; font-size:16px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+  button { padding:10px 14px; font-size:15px; border-radius:10px; border:0; background:var(--accent); color:#fff; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--dim); border:1px solid var(--line); }
+  button:disabled { opacity:.5; }
+  .item { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:8px; display:flex; gap:10px; align-items:center; }
+  .item .info { flex:1; min-width:0; }
+  .item .name { font-weight:600; overflow-wrap:anywhere; }
+  .item .meta { color:var(--dim); font-size:13px; margin-top:2px; }
+  .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:6px; border:1px solid var(--line); margin-right:4px; text-transform:uppercase; }
+  .msg { padding:10px 12px; border-radius:10px; margin-bottom:12px; font-size:14px; display:none; }
+  .msg.ok { display:block; background:color-mix(in srgb, var(--ok) 18%, transparent); }
+  .msg.err { display:block; background:color-mix(in srgb, var(--err) 18%, transparent); }
+  h2 { font-size:15px; color:var(--dim); margin:20px 0 8px; font-weight:600; }
+  details { margin-top: 20px; color:var(--dim); font-size:14px; }
+  code { display:block; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px; overflow-wrap:anywhere; font-size:12px; margin:8px 0; color:var(--text); }
+  .empty { color:var(--dim); font-size:14px; padding: 8px 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Subtitles for the player</h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">Loading status...</span></div>
+  <div class="msg" id="msg"></div>
+  <form id="f">
+    <input type="search" id="q" placeholder="Movie title (+ year) or IMDb link" autocomplete="off" enterkeyhint="search">
+    <button id="go">Search</button>
+  </form>
+  <div id="results"></div>
+
+  <h2>On the stick (folder ub820)</h2>
+  <div id="history"><div class="empty">Nothing sent yet.</div></div>
+
+  <details>
+    <summary>SSH key of this add-on</summary>
+    <p>Add this line once to <b>sub/authorized_keys</b> on the stick (one key per line). On Windows: put it in <b>addon-key.txt</b> next to <b>setup-stick.bat</b> and run that with the stick in your PC.</p>
+    <code id="pub">...</code>
+    <button class="ghost" id="copy" type="button">Copy</button>
+  </details>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function msg(text, ok) { const m = $("msg"); m.textContent = text; m.className = "msg " + (ok ? "ok" : "err"); }
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) } : {});
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.error || ("Error " + r.status));
+  return j;
+}
+function quotaText(q) { return q && q.remaining != null ? ` · ${q.remaining} downloads left today` : ""; }
+async function status() {
+  try {
+    const s = await api("status");
+    $("dot").className = "dot " + (s.reachable ? "on" : "off");
+    $("statusText").textContent = (s.reachable ? `Player reachable (${s.player})` : `Player not reachable (${s.player || "no IP set"}): start LOADER.MKV`) + quotaText(s.quota);
+    $("pub").textContent = s.pubkey;
+    if (!s.configured) msg("Enter your OpenSubtitles details in the add-on configuration first.", false);
+    renderHistory(s.history);
+  } catch (e) { $("statusText").textContent = e.message; }
+}
+function renderHistory(h) {
+  const el = $("history");
+  if (!h || !h.length) { el.innerHTML = '<div class="empty">Nothing sent yet.</div>'; return; }
+  el.innerHTML = h.map((x, i) => `<div class="item"><div class="info"><div class="name">${esc(x.name)}</div>
+    <div class="meta">${new Date(x.at * 1000).toLocaleString()}</div></div>
+    <button class="ghost" data-del="${i}">Delete</button></div>`).join("");
+  el.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    const x = h[+b.dataset.del]; b.disabled = true;
+    try { await api("delete", { name: x.name }); msg("Deleted from the stick: " + x.name, true); }
+    catch (e) {
+      if (confirm(e.message + "\n\nOnly remove it from this list?")) await api("forget", { name: x.name });
+      else msg(e.message, false);
+    }
+    status();
+  });
+}
+let items = [];
+$("f").onsubmit = async ev => {
+  ev.preventDefault();
+  const q = $("q").value.trim(); if (q.length < 2) return;
+  $("go").disabled = true; $("results").innerHTML = '<div class="empty">Searching movies...</div>';
+  try {
+    const res = await api("search?q=" + encodeURIComponent(q)); const feats = res.features;
+    if (res.imdb) { await loadSubs("subs?imdb=" + res.imdb); }
+    else if (!feats.length) { await loadSubs("subs?q=" + encodeURIComponent(q)); }
+    else if (feats.length === 1) { await loadSubs("subs?id=" + feats[0].id, feats[0]); }
+    else {
+      $("results").innerHTML = '<div class="empty">Which one do you mean?</div>' + feats.map((x, i) => `<div class="item"><div class="info">
+        <div class="name">${esc(x.title)}${x.year ? " (" + esc(x.year) + ")" : ""}</div>
+        <div class="meta">${x.type === "tvshow" ? "Series · " : ""}${(x.count || 0).toLocaleString()} subtitles</div></div>
+        <button data-f="${i}">Pick</button></div>`).join("");
+      $("results").querySelectorAll("[data-f]").forEach(b => b.onclick = () => loadSubs("subs?id=" + feats[+b.dataset.f].id, feats[+b.dataset.f]));
+    }
+  } catch (e) { $("results").innerHTML = ""; msg(e.message, false); }
+  $("go").disabled = false;
+};
+async function loadSubs(path, feat) {
+  $("results").innerHTML = '<div class="empty">Loading subtitles...</div>';
+  try {
+    items = (await api(path)).items;
+    const head = feat ? `<div class="empty"><b>${esc(feat.title)}${feat.year ? " (" + esc(feat.year) + ")" : ""}</b>: pick the release that matches your disc (BluRay is usually best)</div>` : "";
+    $("results").innerHTML = head + (items.length ? items.map((x, i) => `<div class="item"><div class="info">
+      <div class="name">${esc(x.release || x.file_name)}</div>
+      <div class="meta"><span class="tag">${esc(x.language)}</span>${x.hi ? '<span class="tag">SDH</span>' : ""}${x.machine ? '<span class="tag">machine</span>' : ""}${x.files > 1 ? '<span class="tag">' + x.files + ' parts</span>' : ""}
+      ${x.downloads.toLocaleString()} downloads</div></div>
+      <button data-i="${i}">To stick</button></div>`).join("") : '<div class="empty">No subtitles found in your languages.</div>');
+    $("results").querySelectorAll("[data-i]").forEach(b => b.onclick = () => send(items[+b.dataset.i], b));
+  } catch (e) { $("results").innerHTML = ""; msg(e.message, false); }
+}
+async function send(x, b) {
+  b.disabled = true; b.textContent = "Sending...";
+  try {
+    const r = await api("send", x);
+    msg(`Done! On the TV: OPTIONS > External Subtitles > ub820 > ${r.name}` + quotaText(r.quota), true);
+    b.textContent = "Sent";
+    status();
+  } catch (e) { msg(e.message, false); b.disabled = false; b.textContent = "To stick"; }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+$("copy").onclick = () => navigator.clipboard?.writeText($("pub").textContent).then(() => msg("Key copied.", true));
+status(); setInterval(status, 30000);
+</script>
+</body>
+</html>

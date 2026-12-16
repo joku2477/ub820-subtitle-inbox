@@ -1,0 +1,18 @@
+configuration:
+  os_username:
+    name: OpenSubtitles username
+    description: Your account on opensubtitles.com (needed to download).
+  os_password:
+    name: OpenSubtitles password
+  os_api_key:
+    name: OpenSubtitles API key
+    description: Create one at opensubtitles.com > your profile > API consumers.
+  player_ip:
+    name: Player IP address
+    description: IP address of the UB820/UB824 (give it a fixed IP in your router).
+  player_port:
+    name: SSH port
+    description: UB820 Helper's SSH port (default 2222).
+  languages:
+    name: Languages
+    description: Comma-separated ISO 639-1 codes in order of preference, e.g. "nl,en".
