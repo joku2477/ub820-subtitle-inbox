@@ -79,6 +79,9 @@ try {
   Write-Host "Right-click menu: Send to > UB820 player"
 } catch { Write-Host "Could not create the 'Send to' shortcut (not a problem)." -ForegroundColor Yellow }
 
+# 7. Shortcuts for the folders in folders.txt (if any)
+if (Test-Path (Join-Path $here 'folders.txt')) { & (Join-Path $here 'make-folder-shortcuts.ps1') }
+
 Write-Host ""
 Write-Host "Done. Eject the stick safely, put it in the player," -ForegroundColor Green
 Write-Host "power-cycle the player FULLY and start LOADER.MKV." -ForegroundColor Green

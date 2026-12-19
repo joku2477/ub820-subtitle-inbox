@@ -60,15 +60,30 @@ The **Files** tab is a small file manager for `ub820/` on the stick: open folder
 `.srt` files from your phone or PC, and rename, move or delete files and empty folders. Subfolders keep
 things organized and help with the TV menu's limit of 64 files per folder.
 
-## Option 2: Windows drag & drop
+## Option 2: Windows (file browser and drag & drop)
 
-1. Copy the `windows` folder somewhere permanent, and copy `ub820_subtitles/app/ufsput` into it.
+1. Download the `windows` folder (or the whole repository as a ZIP) and put it somewhere permanent.
+   Put the `ufsput` file from the [latest release](https://github.com/joku2477/ub820-subtitle-inbox/releases)
+   next to the scripts.
 2. With the stick in your PC, run **`setup-stick.bat`**. It creates a dedicated SSH key
-   (`%USERPROFILE%\.ssh렠_ed25519`), writes `sub/authorized_keys`, enables SSH in
+   (`%USERPROFILE%\.ssh\ub820_ed25519`), writes `sub/authorized_keys`, enables SSH in
    `sub/modules.cfg` (backup kept as `modules.cfg.bak`), creates `ub820\` and adds
    *Send to > UB820 player* to the right-click menu.
 3. Stick back in the player, power-cycle it, start `LOADER.MKV`.
-4. Drag an `.srt` onto **`send-to-player.bat`** (asks for the player IP once). Try `test-subtitle.srt` first.
+
+Then:
+
+- **`open-browser.bat`** opens a window with the inbox on the stick: open folders (double-click,
+  *Up* or Backspace), **New folder**, **Upload...** or drag `.srt` files from Explorer into the window,
+  **Rename**, **Move...** (folder picker) and **Delete** (files and empty folders). The player's IP is
+  asked once and kept in `player-ip.txt`.
+- **`send-to-player.bat`**: drag an `.srt` onto it to put it in `ub820/`. Try `test-subtitle.srt` first.
+- **Folders for drag & drop**: run `make-folder-shortcuts.bat` once; it creates `folders.txt`. Add one
+  folder per line (e.g. `Movies`, `Series/The Office`) and run it again: you get a
+  `send-to <folder>.bat` and a *Send to > UB820 - <folder>* entry for each.
+
+The scripts use Windows' built-in OpenSSH and PowerShell, nothing to install. Commands are sent to the
+player as a script on SSH's standard input, so file names with spaces or quotes are safe.
 
 ## How it works
 
@@ -115,7 +130,7 @@ and without a native cross-folder rename, refusing bad names and non-empty folde
 |---|---|
 | `ufsput/` | C source, Makefile, emulated tests |
 | `ub820_subtitles/` | Home Assistant add-on (Python, served via ingress) |
-| `windows/` | Setup and drag-and-drop scripts (PowerShell, built-in OpenSSH) |
+| `windows/` | File browser, setup and drag-and-drop scripts (PowerShell, built-in OpenSSH) |
 | `repository.yaml` | Makes this repo a Home Assistant add-on repository |
 
 ## License

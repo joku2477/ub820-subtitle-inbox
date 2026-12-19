@@ -5,6 +5,8 @@
   phone or PC, rename, move (folder picker) and delete files and empty folders.
 - Search: choose the folder a subtitle goes to ("Save to").
 - Shows what is really on the stick (also files put there another way) instead of a local history.
+- Windows: new file browser window (`open-browser.bat`) and per-folder drag-and-drop shortcuts
+  (`folders.txt` + `make-folder-shortcuts.bat`).
 - ufsput gained `ls`, `put`, `rm`, `mkdir`, `rmdir` and `mv` (all limited to `ub820/`); it is only
   uploaded to the player when missing or outdated.
 
