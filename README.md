@@ -60,6 +60,8 @@ The **Files** tab is a small file manager for `ub820/` on the stick: open folder
 `.srt` files from your phone or PC, and rename, move or delete files and empty folders. Subfolders keep
 things organized and help with the TV menu's limit of 64 files per folder.
 
+![The Files tab on a phone: a folder's contents, the folder picker for Move, and the delete confirmation](docs/files-tab.png)
+
 ## Option 2: Windows (file browser and drag & drop)
 
 1. Download the `windows` folder (or the whole repository as a ZIP) and put it somewhere permanent.
@@ -77,6 +79,9 @@ Then:
   *Up* or Backspace), **New folder**, **Upload...** or drag `.srt` files from Explorer into the window,
   **Rename**, **Move...** (folder picker) and **Delete** (files and empty folders). The player's IP is
   asked once and kept in `player-ip.txt`.
+
+  ![The Windows file browser showing the Movies folder on the stick](docs/windows-browser.png)
+
 - **`send-to-player.bat`**: drag an `.srt` onto it to put it in `ub820/`. Try `test-subtitle.srt` first.
 - **Folders for drag & drop**: run `make-folder-shortcuts.bat` once; it creates `folders.txt`. Add one
   folder per line (e.g. `Movies`, `Series/The Office`) and run it again: you get a
