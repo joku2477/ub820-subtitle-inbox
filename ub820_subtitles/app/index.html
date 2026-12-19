@@ -14,23 +14,39 @@
   .status { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--dim); margin-bottom:12px; }
   .dot { width:10px; height:10px; border-radius:50%; background:var(--dim); flex:none; }
   .dot.on { background:var(--ok); } .dot.off { background:var(--err); }
-  form { display:flex; gap:8px; margin-bottom: 12px; }
-  input[type=search] { flex:1; min-width:0; padding:12px 14px; font-size:16px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); }
+  .tabs { display:flex; gap:4px; margin-bottom:12px; border-bottom:1px solid var(--line); }
+  .tabs button { background:transparent; color:var(--dim); border-radius:8px 8px 0 0; padding:8px 14px; }
+  .tabs button.on { color:var(--text); background:var(--card); border:1px solid var(--line); border-bottom-color:var(--card); margin-bottom:-1px; }
+  form.row, .row { display:flex; gap:8px; margin-bottom: 12px; align-items:center; }
+  input[type=search], input[type=text], select { flex:1; min-width:0; padding:12px 14px; font-size:16px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--text); }
   button { padding:10px 14px; font-size:15px; border-radius:10px; border:0; background:var(--accent); color:#fff; cursor:pointer; }
   button.ghost { background:transparent; color:var(--dim); border:1px solid var(--line); }
+  button.danger { background:var(--err); }
+  button.small { padding:6px 10px; font-size:13px; }
   button:disabled { opacity:.5; }
   .item { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:8px; display:flex; gap:10px; align-items:center; }
   .item .info { flex:1; min-width:0; }
   .item .name { font-weight:600; overflow-wrap:anywhere; }
+  .item.dir .name { cursor:pointer; }
   .item .meta { color:var(--dim); font-size:13px; margin-top:2px; }
+  .acts { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  @media (max-width: 520px) { #files .item { flex-wrap:wrap; } #files .acts { flex-basis:100%; } }
   .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:6px; border:1px solid var(--line); margin-right:4px; text-transform:uppercase; }
   .msg { padding:10px 12px; border-radius:10px; margin-bottom:12px; font-size:14px; display:none; overflow-wrap:anywhere; }
   .msg.ok { display:block; background:color-mix(in srgb, var(--ok) 18%, transparent); }
   .msg.err { display:block; background:color-mix(in srgb, var(--err) 18%, transparent); }
-  h2 { font-size:15px; color:var(--dim); margin:20px 0 8px; font-weight:600; }
+  .crumbs { font-size:14px; color:var(--dim); margin-bottom:10px; overflow-wrap:anywhere; }
+  .crumbs a { color:var(--accent); cursor:pointer; text-decoration:none; }
+  .label { font-size:13px; color:var(--dim); white-space:nowrap; }
   details { margin-top: 20px; color:var(--dim); font-size:14px; }
   code { display:block; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px; overflow-wrap:anywhere; font-size:12px; margin:8px 0; color:var(--text); }
   .empty { color:var(--dim); font-size:14px; padding: 8px 2px; }
+  .hidden { display:none !important; }
+  #dlg { position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:flex-end; justify-content:center; z-index:10; }
+  #dlg .box { background:var(--bg); border:1px solid var(--line); border-radius:16px 16px 0 0; padding:16px; width:100%; max-width:640px; max-height:80vh; overflow:auto; }
+  @media (min-width: 700px) { #dlg { align-items:center; } #dlg .box { border-radius:16px; } }
+  #dlg h3 { margin:0 0 12px; font-size:17px; overflow-wrap:anywhere; }
+  #dlg .btns { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
 </style>
 </head>
 <body>
@@ -38,14 +54,26 @@
   <h1>Subtitles for the player</h1>
   <div class="status"><span class="dot" id="dot"></span><span id="statusText">Loading status...</span></div>
   <div class="msg" id="msg"></div>
-  <form id="f">
-    <input type="search" id="q" placeholder="Movie title (+ year) or IMDb link" autocomplete="off" enterkeyhint="search">
-    <button id="go">Search</button>
-  </form>
-  <div id="results"></div>
+  <div class="tabs"><button id="tabSearch" class="on" type="button">Search</button><button id="tabFiles" type="button">Files</button></div>
 
-  <h2>On the stick (folder ub820)</h2>
-  <div id="history"><div class="empty">Nothing sent yet.</div></div>
+  <section id="paneSearch">
+    <form class="row" id="f">
+      <input type="search" id="q" placeholder="Movie title (+ year) or IMDb link" autocomplete="off" enterkeyhint="search">
+      <button id="go">Search</button>
+    </form>
+    <div class="row"><span class="label">Save to</span><select id="target"><option value="">ub820 (top folder)</option></select></div>
+    <div id="results"></div>
+  </section>
+
+  <section id="paneFiles" class="hidden">
+    <div class="crumbs" id="crumbs"></div>
+    <div class="row">
+      <button type="button" id="newFolder">New folder</button>
+      <button type="button" class="ghost" id="uploadBtn">Upload .srt</button>
+      <input type="file" id="uploadInput" accept=".srt,.sup,.txt" multiple class="hidden">
+    </div>
+    <div id="files"></div>
+  </section>
 
   <details>
     <summary>SSH key of this add-on</summary>
@@ -54,10 +82,12 @@
     <button class="ghost" id="copy" type="button">Copy</button>
   </details>
 </main>
+<div id="dlg" class="hidden"><div class="box" id="dlgBox"></div></div>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function msg(text, ok) { const m = $("msg"); m.textContent = text; m.className = "msg " + (ok ? "ok" : "err"); }
+const joinPath = (d, n) => d ? d + "/" + n : n;
+function msg(text, ok) { const m = $("msg"); m.textContent = text; m.className = "msg " + (ok ? "ok" : "err"); window.scrollTo({ top: 0, behavior: "smooth" }); }
 async function api(path, body) {
   const r = await fetch(path, body ? { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) } : {});
   let j = {}; try { j = await r.json(); } catch (e) {}
@@ -65,6 +95,59 @@ async function api(path, body) {
   return j;
 }
 function quotaText(q) { return q && q.remaining != null ? ` · ${q.remaining} downloads left today` : ""; }
+function size(n) { return n < 1024 ? n + " B" : (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB"; }
+
+/* ---------- small in-page dialogs (browser prompt/confirm are unreliable in the HA app) ---------- */
+function dialog(html, onOpen) {
+  return new Promise(resolve => {
+    $("dlgBox").innerHTML = html; $("dlg").classList.remove("hidden");
+    const close = v => { $("dlg").classList.add("hidden"); $("dlgBox").innerHTML = ""; resolve(v); };
+    $("dlg").onclick = e => { if (e.target === $("dlg")) close(null); };
+    onOpen(close);
+  });
+}
+function askText(title, value, okLabel) {
+  return dialog(`<h3>${esc(title)}</h3><input type="text" id="dlgIn" value="${esc(value)}">
+    <div class="btns"><button class="ghost" id="dlgNo">Cancel</button><button id="dlgOk">${esc(okLabel)}</button></div>`, close => {
+    const inp = $("dlgIn"); inp.focus(); inp.select();
+    $("dlgNo").onclick = () => close(null);
+    $("dlgOk").onclick = () => close(inp.value.trim() || null);
+    inp.onkeydown = e => { if (e.key === "Enter") close(inp.value.trim() || null); };
+  });
+}
+function askYes(title, text, okLabel) {
+  return dialog(`<h3>${esc(title)}</h3><div class="empty">${esc(text)}</div>
+    <div class="btns"><button class="ghost" id="dlgNo">Cancel</button><button class="danger" id="dlgOk">${esc(okLabel)}</button></div>`, close => {
+    $("dlgNo").onclick = () => close(false); $("dlgOk").onclick = () => close(true);
+  });
+}
+/* folder picker for "Move": browse folders, then "Move here" */
+function pickFolder(title, start, exclude) {
+  return dialog(`<h3>${esc(title)}</h3><div class="crumbs" id="pkCrumbs"></div><div id="pkList" class="empty">Loading...</div>
+    <div class="btns"><button class="ghost" id="dlgNo">Cancel</button><button id="dlgOk">Move here</button></div>`, close => {
+    let cur = start;
+    const show = async d => {
+      cur = d; $("pkCrumbs").innerHTML = crumbHtml(d, "pk");
+      $("pkCrumbs").querySelectorAll("[data-pk]").forEach(a => a.onclick = () => show(a.dataset.pk));
+      $("pkList").innerHTML = "Loading...";
+      try {
+        const dirs = (await api("files?dir=" + encodeURIComponent(d))).entries.filter(e => e.type === "dir" && joinPath(d, e.name) !== exclude);
+        $("pkList").innerHTML = dirs.length ? dirs.map(e => `<div class="item dir"><div class="info"><div class="name" data-go="${esc(joinPath(d, e.name))}">📁 ${esc(e.name)}</div></div></div>`).join("") : '<div class="empty">No subfolders.</div>';
+        $("pkList").querySelectorAll("[data-go]").forEach(n => n.onclick = () => show(n.dataset.go));
+      } catch (e) { $("pkList").textContent = e.message; }
+    };
+    $("dlgNo").onclick = () => close(null); $("dlgOk").onclick = () => close(cur);
+    show(start);
+  });
+}
+function crumbHtml(d, key) {
+  const parts = d ? d.split("/") : [];
+  let acc = "", html = `<a data-${key}="">ub820</a>`;
+  for (const p of parts) { acc = joinPath(acc, p); html += ` / <a data-${key}="${esc(acc)}">${esc(p)}</a>`; }
+  return html;
+}
+
+/* ---------- status ---------- */
 async function status() {
   try {
     const s = await api("status");
@@ -72,25 +155,88 @@ async function status() {
     $("statusText").textContent = (s.reachable ? `Player reachable (${s.player})` : `Player not reachable (${s.player || "no IP set"}): start LOADER.MKV`) + quotaText(s.quota);
     $("pub").textContent = s.pubkey;
     if (!s.configured) msg("Enter your OpenSubtitles details in the add-on configuration first.", false);
-    renderHistory(s.history);
   } catch (e) { $("statusText").textContent = e.message; }
 }
-function renderHistory(h) {
-  const el = $("history");
-  if (!h || !h.length) { el.innerHTML = '<div class="empty">Nothing sent yet.</div>'; return; }
-  el.innerHTML = h.map((x, i) => `<div class="item"><div class="info"><div class="name">${esc(x.name)}</div>
-    <div class="meta">${new Date(x.at * 1000).toLocaleString()}</div></div>
-    <button class="ghost" data-del="${i}">Delete</button></div>`).join("");
-  el.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
-    const x = h[+b.dataset.del]; b.disabled = true;
-    try { await api("delete", { name: x.name }); msg("Deleted from the stick: " + x.name, true); }
-    catch (e) {
-      if (confirm(e.message + "\n\nOnly remove it from this list?")) await api("forget", { name: x.name });
-      else msg(e.message, false);
-    }
-    status();
+
+/* ---------- tabs ---------- */
+function tab(which) {
+  $("tabSearch").classList.toggle("on", which === "search"); $("tabFiles").classList.toggle("on", which === "files");
+  $("paneSearch").classList.toggle("hidden", which !== "search"); $("paneFiles").classList.toggle("hidden", which !== "files");
+  if (which === "files") loadFiles(cwd);
+}
+$("tabSearch").onclick = () => tab("search"); $("tabFiles").onclick = () => tab("files");
+
+/* ---------- files ---------- */
+let cwd = "";
+try { cwd = localStorage.getItem("ub820.cwd") || ""; } catch (e) {}
+async function loadFiles(d) {
+  cwd = d; try { localStorage.setItem("ub820.cwd", d); } catch (e) {}
+  $("crumbs").innerHTML = crumbHtml(d, "cd");
+  $("crumbs").querySelectorAll("[data-cd]").forEach(a => a.onclick = () => loadFiles(a.dataset.cd));
+  $("files").innerHTML = '<div class="empty">Loading...</div>';
+  let entries;
+  try { entries = (await api("files?dir=" + encodeURIComponent(d))).entries; }
+  catch (e) { $("files").innerHTML = ""; if (d) { loadFiles(""); } msg(e.message, false); return; }
+  $("files").innerHTML = entries.length ? entries.map((e, i) => `<div class="item ${e.type}"><div class="info">
+      <div class="name" ${e.type === "dir" ? `data-open="${i}"` : ""}>${e.type === "dir" ? "📁 " : ""}${esc(e.name)}</div>
+      <div class="meta">${e.type === "dir" ? "Folder" : size(e.size)}</div></div>
+      <div class="acts"><button class="ghost small" data-ren="${i}">Rename</button><button class="ghost small" data-mv="${i}">Move</button><button class="ghost small" data-del="${i}">Delete</button></div></div>`).join("")
+    : '<div class="empty">This folder is empty.</div>';
+  const at = i => entries[+i];
+  $("files").querySelectorAll("[data-open]").forEach(n => n.onclick = () => loadFiles(joinPath(d, at(n.dataset.open).name)));
+  $("files").querySelectorAll("[data-ren]").forEach(b => b.onclick = async () => {
+    const e = at(b.dataset.ren), name = await askText("Rename", e.name, "Rename");
+    if (!name || name === e.name) return;
+    await act(() => api("mv", { from: joinPath(d, e.name), to: joinPath(d, name) }), `Renamed to ${name}`);
+  });
+  $("files").querySelectorAll("[data-mv]").forEach(b => b.onclick = async () => {
+    const e = at(b.dataset.mv), src = joinPath(d, e.name);
+    const dest = await pickFolder(`Move "${e.name}" to…`, d, e.type === "dir" ? src : null);
+    if (dest === null || dest === d) return;
+    await act(() => api("mv", { from: src, to: joinPath(dest, e.name) }), `Moved to ub820/${dest}`);
+  });
+  $("files").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    const e = at(b.dataset.del);
+    const ok = await askYes(`Delete "${e.name}"?`, e.type === "dir" ? "Only empty folders can be deleted." : "This removes the file from the stick.", "Delete");
+    if (!ok) return;
+    await act(() => api(e.type === "dir" ? "rmdir" : "rm", { path: joinPath(d, e.name) }), `Deleted ${e.name}`);
   });
 }
+async function act(fn, okText) {
+  try { await fn(); msg(okText, true); } catch (e) { msg(e.message, false); }
+  loadFiles(cwd); loadTargets();
+}
+$("newFolder").onclick = async () => {
+  const name = await askText("New folder in ub820/" + cwd, "", "Create");
+  if (name) await act(() => api("mkdir", { path: joinPath(cwd, name) }), `Folder ${name} created`);
+};
+$("uploadBtn").onclick = () => $("uploadInput").click();
+$("uploadInput").onchange = async () => {
+  const files = [...$("uploadInput").files]; $("uploadInput").value = "";
+  let ok = 0;
+  for (const f of files) {
+    try {
+      const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(f); });
+      await api("upload", { dir: cwd, name: f.name, data }); ok++;
+    } catch (e) { msg(`${f.name}: ${e.message}`, false); }
+  }
+  if (ok) msg(`${ok} file(s) uploaded to ub820/${cwd}`, true);
+  loadFiles(cwd);
+};
+
+/* ---------- target folder for search results ---------- */
+async function loadTargets() {
+  const sel = $("target"); let keep = sel.value;
+  if (!keep) { try { keep = localStorage.getItem("ub820.target") || ""; } catch (e) {} }
+  try {
+    const dirs = (await api("files")).entries.filter(e => e.type === "dir").map(e => e.name);
+    sel.innerHTML = '<option value="">ub820 (top folder)</option>' + dirs.map(n => `<option value="${esc(n)}">ub820/${esc(n)}</option>`).join("");
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  } catch (e) { /* player off: keep the top folder only */ }
+}
+$("target").onchange = () => { try { localStorage.setItem("ub820.target", $("target").value); } catch (e) {} };
+
+/* ---------- search ---------- */
 let items = [];
 $("f").onsubmit = async ev => {
   ev.preventDefault();
@@ -127,15 +273,14 @@ async function loadSubs(path, feat) {
 async function send(x, b) {
   b.disabled = true; b.textContent = "Sending...";
   try {
-    const r = await api("send", x);
-    msg(`Done! On the TV: OPTIONS > External Subtitles > ub820 > ${r.name}` + quotaText(r.quota), true);
+    const r = await api("send", { ...x, dir: $("target").value });
+    msg(`Done! On the TV: OPTIONS > External Subtitles > ub820 > ${r.name.replace(/\//g, " > ")}` + quotaText(r.quota), true);
     b.textContent = "Sent";
     status();
   } catch (e) { msg(e.message, false); b.disabled = false; b.textContent = "To stick"; }
-  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 $("copy").onclick = () => navigator.clipboard?.writeText($("pub").textContent).then(() => msg("Key copied.", true));
-status(); setInterval(status, 30000);
+status(); loadTargets(); setInterval(status, 30000);
 </script>
 </body>
 </html>

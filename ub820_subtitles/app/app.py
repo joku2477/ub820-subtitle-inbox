@@ -1,8 +1,10 @@
 """UB820 Subtitles: search OpenSubtitles and put the chosen subtitle on the USB stick in the
 player (folder ub820/) over SSH with ufsput. Runs behind Home Assistant ingress."""
+import base64
 import json
 import os
 import re
+import shlex
 import socket
 import subprocess
 import threading
@@ -18,7 +20,6 @@ DATA = "/data"
 SSH_DIR = os.path.join(DATA, "ssh")
 KEY = os.path.join(SSH_DIR, "id_ed25519")
 KNOWN = os.path.join(SSH_DIR, "known_hosts")
-HISTORY = os.path.join(DATA, "history.json")
 UFSPUT = os.path.join(APP, "ufsput")
 UA = "UB820SubtitleInbox v0.2.0"
 API = "https://api.opensubtitles.com/api/v1"
@@ -70,15 +71,9 @@ def player_reachable():
         return False
 
 
+UFSPUT_SIZE = os.path.getsize(UFSPUT)
 UFSPUT_RUN = "LD_LIBRARY_PATH=/usr2/dtvrec/lib:/lib:/usr/lib /tmp/ufsput"
-
-
-def push_ufsput():
-    with open(UFSPUT, "rb") as f:
-        data = f.read()
-    rc, out = ssh("cat > /tmp/ufsput.tmp && chmod 755 /tmp/ufsput.tmp && mv /tmp/ufsput.tmp /tmp/ufsput", data)
-    if rc != 0:
-        raise RuntimeError(explain_ssh(rc, out))
+NEED_TOOL = 120   # remote exit code: /tmp/ufsput missing or outdated (player restarted, new version)
 
 
 def explain_ssh(rc, out):
@@ -89,30 +84,76 @@ def explain_ssh(rc, out):
     return "SSH error (code %s): %s" % (rc, out[-300:])
 
 
-def send_to_stick(name, data):
-    if len(data) > MAX_BYTES:
-        raise RuntimeError("Subtitle is larger than 1 MB.")
-    with LOCK:
-        push_ufsput()
-        cmd = ("cat > /tmp/ub_in.srt && %s /tmp/ub_in.srt '%s'; rc=$?; rm -f /tmp/ub_in.srt; exit $rc"
-               % (UFSPUT_RUN, name))
-        rc, out = ssh(cmd, data, timeout=60)
+def push_ufsput():
+    with open(UFSPUT, "rb") as f:
+        data = f.read()
+    rc, out = ssh("cat > /tmp/ufsput.tmp && chmod 755 /tmp/ufsput.tmp && mv /tmp/ufsput.tmp /tmp/ufsput", data)
     if rc != 0:
-        if rc == 255:
-            raise RuntimeError(explain_ssh(rc, out))
-        raise RuntimeError("Writing to the stick failed (code %s): %s" % (rc, out[-300:]))
-    return out
+        raise RuntimeError(explain_ssh(rc, out))
 
 
-def delete_from_stick(name):
+def ufs(args, data=None):
+    """Run ufsput on the player with these arguments (quoted for the remote shell).
+    With data: it is uploaded to a temp file in RAM first, whose path replaces the
+    placeholder "@IN" in args. Uploads ufsput itself only when it is missing or outdated.
+    Returns stdout; raises RuntimeError with ufsput's own message on failure."""
+    quoted = " ".join("\"$IN\"" if a == "@IN" else shlex.quote(a) for a in args)
+    check = 'test "$(wc -c < /tmp/ufsput 2>/dev/null)" = "%d" || exit %d; ' % (UFSPUT_SIZE, NEED_TOOL)
+    if data is None:
+        cmd = check + UFSPUT_RUN + " " + quoted
+    else:
+        cmd = (check + "IN=/tmp/ub_in.$$; cat > \"$IN\" && " + UFSPUT_RUN + " " + quoted +
+               '; rc=$?; rm -f "$IN"; exit $rc')
     with LOCK:
-        push_ufsput()
-        rc, out = ssh("%s -d '%s'" % (UFSPUT_RUN, name))
-    if rc != 0:
-        raise RuntimeError(explain_ssh(rc, out) if rc == 255 else "Delete failed: " + out[-300:])
+        rc, out = ssh(cmd, data or b"", timeout=60)
+        if rc == NEED_TOOL:
+            push_ufsput()
+            rc, out = ssh(cmd, data or b"", timeout=60)
+    if rc == 0:
+        return out
+    if rc == 255:
+        raise RuntimeError(explain_ssh(rc, out))
+    msg = [l.split("ufsput:", 1)[1].strip() for l in out.splitlines() if "ufsput:" in l]
+    raise RuntimeError(msg[0] if msg else "Stick operation failed (code %s): %s" % (rc, out[-300:]))
 
 
-# ---------- naming / history ----------
+PART_RE = re.compile(r'[^\x00-\x1f\x7f\\:*?"<>|]+')
+
+
+def check_path(rel, allow_root=False):
+    """Same rules as ufsput: relative to ub820/, '/'-separated, no '.'/'..', FAT-safe."""
+    rel = (rel or "").strip("/")
+    if not rel:
+        if allow_root:
+            return ""
+        raise ValueError("A name is needed.")
+    parts = rel.split("/")
+    if len(rel) > 200 or len(parts) > 6:
+        raise ValueError("Path too long.")
+    for p in parts:
+        if (not PART_RE.fullmatch(p) or p in (".", "..") or p[0] == " " or p[-1] in " ."):
+            raise ValueError("Not allowed as a name: %r" % p)
+    return rel
+
+
+def list_dir(rel):
+    out = ufs(["ls", rel] if rel else ["ls"])
+    entries = []
+    for line in out.splitlines():
+        f = line.split("\t")
+        if f[0] == "d" and len(f) >= 2:
+            entries.append({"type": "dir", "name": f[1]})
+        elif f[0] == "f" and len(f) >= 3:
+            entries.append({"type": "file", "name": f[2], "size": int(f[1]) if f[1].isdigit() else 0})
+    entries.sort(key=lambda e: (e["type"] != "dir", e["name"].lower()))
+    return entries
+
+
+def join(dir_rel, name):
+    return check_path((dir_rel + "/" if dir_rel else "") + name)
+
+
+# ---------- naming ----------
 def safe_name(text, lang):
     t = unicodedata.normalize("NFKD", text)
     t = "".join(c for c in t if not unicodedata.combining(c))
@@ -121,20 +162,6 @@ def safe_name(text, lang):
     t = re.sub(r"\s+", " ", t).strip(" ._")
     t = t[:110] or "subtitle"
     return "%s.%s.srt" % (t, lang.lower()[:5] or "xx")
-
-
-def load_history():
-    try:
-        with open(HISTORY, encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return []
-
-
-def save_history(h):
-    with open(HISTORY + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(h[:100], f)
-    os.replace(HISTORY + ".tmp", HISTORY)
 
 
 # ---------- OpenSubtitles ----------
@@ -316,7 +343,10 @@ class Handler(BaseHTTPRequestHandler):
                 o = options()
                 self.reply(200, {"pubkey": ensure_key(), "player": o.get("player_ip"),
                                  "reachable": player_reachable(), "quota": _quota,
-                                 "configured": bool(o.get("os_api_key")), "history": load_history()})
+                                 "configured": bool(o.get("os_api_key"))})
+            elif path == "files":
+                d = check_path(urllib.parse.parse_qs(u.query).get("dir", [""])[0], allow_root=True)
+                self.reply(200, {"dir": d, "entries": list_dir(d)})
             elif path == "search":
                 q = urllib.parse.parse_qs(u.query).get("q", [""])[0]
                 if len(q.strip()) < 2:
@@ -336,6 +366,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(200, {"items": subtitles(query=qd.get("q", [""])[0])})
             else:
                 self.send_error(404)
+        except ValueError as e:
+            self.reply(400, {"error": str(e)})
         except Exception as e:  # noqa: BLE001 - report to the page
             self.reply(500, {"error": str(e)})
 
@@ -352,24 +384,32 @@ class Handler(BaseHTTPRequestHandler):
                 if b.get("release"):
                     label += " - " + b["release"][:60]
                 name = safe_name(label.strip(" -") or b.get("file_name", ""), b.get("language", ""))
+                target = join(check_path(b.get("dir", ""), allow_root=True), name)
                 data = download(b["file_id"])
-                out = send_to_stick(name, data)
-                h = [x for x in load_history() if x.get("name") != name]
-                h.insert(0, {"name": name, "at": int(time.time())})
-                save_history(h)
-                self.reply(200, {"ok": True, "name": name, "detail": out, "quota": _quota})
-            elif path == "delete":
+                if len(data) > MAX_BYTES:
+                    raise RuntimeError("Subtitle is larger than 1 MB.")
+                ufs(["put", "@IN", target], data)
+                self.reply(200, {"ok": True, "name": target, "quota": _quota})
+            elif path == "upload":
                 name = b.get("name", "")
-                if not re.fullmatch(r"[A-Za-z0-9._ ()-]{1,200}\.(srt|sup|txt)", name):
-                    return self.reply(400, {"error": "Invalid name."})
-                delete_from_stick(name)
-                save_history([x for x in load_history() if x.get("name") != name])
+                if not re.search(r"\.(srt|sup|txt)$", name, re.I):
+                    return self.reply(400, {"error": "Only .srt, .sup or .txt files."})
+                data = base64.b64decode(b.get("data", ""))
+                if not data or len(data) > MAX_BYTES:
+                    return self.reply(400, {"error": "File is empty or larger than 1 MB."})
+                target = join(check_path(b.get("dir", ""), allow_root=True), name)
+                ufs(["put", "@IN", target], data)
+                self.reply(200, {"ok": True, "name": target})
+            elif path in ("rm", "rmdir", "mkdir"):
+                ufs([path, check_path(b.get("path", ""))])
                 self.reply(200, {"ok": True})
-            elif path == "forget":
-                save_history([x for x in load_history() if x.get("name") != b.get("name")])
+            elif path == "mv":
+                ufs(["mv", check_path(b.get("from", "")), check_path(b.get("to", ""))])
                 self.reply(200, {"ok": True})
             else:
                 self.send_error(404)
+        except ValueError as e:
+            self.reply(400, {"error": str(e)})
         except Exception as e:  # noqa: BLE001
             self.reply(500, {"error": str(e)})
 

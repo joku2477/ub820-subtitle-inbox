@@ -51,12 +51,14 @@ phone / PC ──SSH──▶ player (UB820 Helper's SSH) ──ufsput──▶ 
    to `sub/authorized_keys` on the stick once (on Windows: paste it into `windows/addon-key.txt` and
    run `setup-stick.bat` with the stick in your PC).
 4. Search a title (add the year if needed, e.g. `dune part two 2024`, or paste an IMDb link), pick the
-   movie, then tap **To stick** on a release. Releases with **BluRay** in the name usually match
-   discs best.
+   movie, choose the folder under **Save to**, then tap **To stick** on a release. Releases with
+   **BluRay** in the name usually match discs best.
 5. On the TV: **OPTIONS > External Subtitles > `ub820`** > your file. Use Helper's sync setting if the
    timing is slightly off; it is remembered per disc.
 
-The folder list shows at most 64 files: remove old ones with **Delete** on the page.
+The **Files** tab is a small file manager for `ub820/` on the stick: open folders, create folders, upload
+`.srt` files from your phone or PC, and rename, move or delete files and empty folders. Subfolders keep
+things organized and help with the TV menu's limit of 64 files per folder.
 
 ## Option 2: Windows drag & drop
 
@@ -74,20 +76,28 @@ The folder list shows at most 64 files: remove old ones with **Delete** on the p
 depend on the player's libc version):
 
 ```
-ufsput <file in RAM> <name.srt|.sup|.txt>   # copy to /mnt/usb/ub820/<name>
-ufsput -d <name.srt|.sup|.txt>              # delete /mnt/usb/ub820/<name>
+ufsput ls    [dir]              # list: "d<TAB>name" or "f<TAB>size<TAB>name"
+ufsput put   <file in RAM> <path>   # copy a subtitle to ub820/<path>, creating missing folders
+ufsput rm    <path>             # delete a file
+ufsput mkdir <dir>              # create a folder (and missing parents)
+ufsput rmdir <dir>              # delete an EMPTY folder
+ufsput mv    <from> <to>        # rename or move a file or folder; never overwrites
+ufsput <file in RAM> <name>     # old form of put;   ufsput -d <name>: old form of rm
 ```
 
-It takes `/tmp/.ub820/store/usb_owner.lock` exclusively (waits up to 10 s), writes `<name>.new`,
-reads it back and compares, removes an older copy and renames the new file into place. It only writes
-inside `ub820/`, a destination Helper's own `ub_ufs_owned()` already allows. Files up to 1 MB.
+Paths are relative to `ub820/`, use `/`, and may not contain `..`, `.`, empty parts, `\` or characters
+FAT does not allow, so nothing outside `ub820/` can be named. Every command takes
+`/tmp/.ub820/store/usb_owner.lock` exclusively (waits up to 10 s) and always closes the folders and
+files it opens: libufs keeps state shared between processes (see Helper's `hosts/bdplay/ufs_gate.h`).
+`put` writes `<name>.new`, reads it back and compares, removes an older copy and renames the new file into
+place. Files up to 1 MB. `ub820/` is a destination Helper's own `ub_ufs_owned()` already allows.
 
 The stick is not mounted in Linux on this player; `libufs.so` lives in `/usr2/dtvrec/lib`, so it runs as
 `LD_LIBRARY_PATH=/usr2/dtvrec/lib /tmp/ufsput …`. Both front-ends upload `ufsput` and the subtitle over
 SSH to `/tmp` (RAM) and run it there.
 
-Exit codes: 0 ok, 2 usage, 3 source, 4 lock busy/missing (is Helper running?), 5 UFS_Init,
-6 write/delete, 7 read-back differs, 8 rename.
+Exit codes: 0 ok, 2 usage/bad path, 3 source, 4 lock busy/missing (is Helper running?), 5 UFS_Init,
+6 libufs call failed, 7 read-back differs, 8 rename, 9 not found, 10 exists, 11 folder not empty.
 
 ## Building ufsput
 
@@ -96,8 +106,8 @@ sudo apt install gcc-arm-linux-gnueabihf qemu-user
 cd ufsput && make && make test
 ```
 
-`make test` runs it under `qemu-arm` against a fake `libufs` (write, overwrite, reject bad names,
-lock busy, delete). The prebuilt binary is in `ub820_subtitles/app/ufsput`.
+`make test` runs it under `qemu-arm` against a fake `libufs` (39 checks: put, list, folders, move with
+and without a native cross-folder rename, refusing bad names and non-empty folders, the lock). The prebuilt binary is in `ub820_subtitles/app/ufsput`.
 
 ## Repository layout
 

@@ -19,8 +19,11 @@ The add-on creates its own key on first start; it is shown at the bottom of the 
 ## Use
 
 Search a title (add the year, or paste an IMDb link, if the right movie does not show up), pick the
-movie, tap **To stick** on a release. On the TV: OPTIONS > External Subtitles > `ub820`.
-Releases marked **BluRay** usually match discs best. The folder shows at most 64 files: use **Delete**.
+movie, choose a folder under **Save to** and tap **To stick** on a release. On the TV: OPTIONS >
+External Subtitles > `ub820`. Releases marked **BluRay** usually match discs best.
+
+The **Files** tab manages `ub820/` on the stick: open folders, create folders, upload `.srt` files,
+rename, move and delete files and empty folders. The TV menu shows at most 64 files per folder.
 
 ## Caution
 
