@@ -1,7 +1,9 @@
 # UB820 Subtitle Inbox - send one or more subtitle files to the stick in the player.
 # Usage: drag files onto send-to-player.bat (or a "send-to <folder>.bat" made from folders.txt),
 # or right-click > Send to > UB820 player.
-# -Folder: subfolder inside ub820/ to put the files in (created when missing).
+# -Folder: subfolder inside ub820/ to put the files in (created when missing). Only by name:
+# every argument without a name is a file.
+[CmdletBinding(PositionalBinding = $false)]
 param(
   [string]$Folder = '',
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$Files

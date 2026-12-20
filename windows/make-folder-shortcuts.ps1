@@ -6,9 +6,29 @@ $ErrorActionPreference = 'Stop'
 $here = $script:UbHere
 $listFile = Join-Path $here 'folders.txt'
 if (-not (Test-Path $listFile)) {
-  Set-Content -Path $listFile -Encoding ASCII -Value @('# One folder per line, inside ub820/ on the stick. Examples:', '# Movies', '# Series/The Office')
-  Write-Host "Created folders.txt: add your folders to it and run this again."
-  return
+  # First run: fill folders.txt with the folders already on the stick (two levels deep), if the
+  # player can be reached; otherwise with examples.
+  $found = @()
+  try {
+    Test-UbSetup
+    if (Get-UbIp) {
+      Write-Host "Reading the folders on the stick..."
+      foreach ($d in @(Get-UbList '' | Where-Object { $_.Type -eq 'dir' })) {
+        $found += $d.Name
+        foreach ($s in @(Get-UbList $d.Name | Where-Object { $_.Type -eq 'dir' })) { $found += "$($d.Name)/$($s.Name)" }
+      }
+    }
+  } catch { Write-Host "Could not read the folders from the player ($($_.Exception.Message))." -ForegroundColor Yellow }
+  $head = @('# One folder per line, inside ub820/ on the stick, e.g. Movies or Series/The Office.',
+            '# Lines starting with # are ignored. Run make-folder-shortcuts.bat again after editing.')
+  if ($found.Count) {
+    Set-Content -Path $listFile -Encoding UTF8 -Value ($head + $found)
+    Write-Host "Created folders.txt with the $($found.Count) folder(s) found on the stick." -ForegroundColor Green
+  } else {
+    Set-Content -Path $listFile -Encoding UTF8 -Value ($head + @('# Movies', '# Series/The Office'))
+    Write-Host "Created folders.txt: add your folders to it and run this again."
+    return
+  }
 }
 
 $sendTo = [Environment]::GetFolderPath('SendTo')
